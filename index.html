@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meu Assistente Financeiro</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--text:#1d2330;--muted:#6b7280;--line:#e2e6ea;--accent:#2563eb;--ok:#15803d;--danger:#b91c1c;--bot:#eef2f7;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--card:#181d27;--text:#e8ebf1;--muted:#9aa3b2;--line:#2a3140;--accent:#60a5fa;--ok:#4ade80;--danger:#f87171;--bot:#1f2633;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1218;--card:#181d27;--text:#e8ebf1;--muted:#9aa3b2;--line:#2a3140;--accent:#60a5fa;--ok:#4ade80;--danger:#f87171;--bot:#1f2633;color-scheme:dark}
+*{box-sizing:border-box}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.4;height:100%}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px;position:sticky;top:0;z-index:5}
+header h1{font-size:1.1rem;margin:0 0 8px}
+nav{display:flex;gap:6px;overflow-x:auto}
+nav button{flex-shrink:0}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 12px}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.active,button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.small{padding:5px 9px;font-size:.85rem}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:4px}
+main{max-width:760px;margin:0 auto;padding:16px}
+section{display:none}
+section.on{display:block}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.cards small{color:var(--muted);display:block;font-size:.78rem}
+.cards strong{font-size:1rem}
+/* chat */
+#chat{display:flex;flex-direction:column;gap:8px;min-height:55vh;max-height:60vh;overflow-y:auto;padding:4px 2px 12px}
+.msg{max-width:88%;padding:10px 12px;border-radius:12px;font-size:.93rem;white-space:pre-wrap;word-wrap:break-word}
+.msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:3px}
+.msg.bot{align-self:flex-start;background:var(--bot);border-bottom-left-radius:3px}
+.inputbar{display:flex;gap:8px;margin-top:8px}
+.inputbar input{flex:1}
+.mic.gravando{background:var(--danger);border-color:var(--danger);color:#fff}
+.hint{color:var(--muted);font-size:.8rem;margin-top:6px}
+/* lists */
+.item{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:6px}
+.item .sub{color:var(--muted);font-size:.82rem}
+.item.paga{opacity:.55}
+.val{font-weight:700;white-space:nowrap}
+.gasto{color:var(--danger)}
+.entrada{color:var(--ok)}
+.row{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-bottom:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:4px 0 10px}
+.bar span{display:block;height:100%;background:var(--accent)}
+.rel h3{margin:14px 0 6px;font-size:.95rem}
+.rel p{margin:4px 0}
+.empty{text-align:center;color:var(--muted);padding:20px}
+#mascote{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+#mascote svg{width:84px;height:84px;flex-shrink:0;animation:bob 3s ease-in-out infinite}
+#mascote .olho{transform-origin:center;animation:piscar 4s infinite}
+#mascote .b-triste,#mascote .b-ouvindo{display:none}
+#mascote.triste .b-feliz,#mascote.ouvindo .b-feliz{display:none}
+#mascote.triste .b-triste{display:inline}
+#mascote.ouvindo .b-ouvindo{display:inline}
+#mascote .balao{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:.85rem;color:var(--muted)}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes piscar{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@media (max-width:560px){.row{grid-template-columns:1fr 1fr}.row>div:first-child{grid-column:1/-1}.cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Meu Assistente Financeiro</h1>
+  <nav>
+    <button class="tab active" data-t="chat">Assistente</button>
+    <button class="tab" data-t="contas">Contas</button>
+    <button class="tab" data-t="lanc">Lançamentos</button>
+    <button class="tab" data-t="rel">Relatórios</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ASSISTENTE -->
+  <section id="t-chat" class="on">
+    <div id="mascote" class="feliz">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <path d="M60 14 Q62 2 74 6" stroke="var(--accent)" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <circle cx="60" cy="62" r="46" style="fill:var(--accent)"/>
+        <ellipse cx="60" cy="98" rx="20" ry="5" fill="#000" opacity=".12"/>
+        <circle class="olho" cx="44" cy="58" r="7" fill="#fff"/>
+        <circle class="olho" cx="76" cy="58" r="7" fill="#fff"/>
+        <circle cx="46" cy="60" r="3.5" fill="#1d2330"/>
+        <circle cx="78" cy="60" r="3.5" fill="#1d2330"/>
+        <ellipse cx="34" cy="74" rx="6" ry="3.5" fill="#ffb3c6" opacity=".8"/>
+        <ellipse cx="86" cy="74" rx="6" ry="3.5" fill="#ffb3c6" opacity=".8"/>
+        <path class="b-feliz" d="M48 76 Q60 88 72 76" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <path class="b-triste" d="M48 84 Q60 74 72 84" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <ellipse class="b-ouvindo" cx="60" cy="80" rx="6" ry="7" fill="#fff"/>
+      </svg>
+      <div class="balao" id="balao">Oi! Sou sua assistente financeira.</div>
+    </div>
+    <div id="chat"></div>
+    <div class="inputbar">
+      <button class="mic" id="mic" title="Falar">🎤</button>
+      <input id="texto" placeholder="Ex.: gastei 45 no mercado, recebi 2000 salário">
+      <button class="primary" id="enviar">Enviar</button>
+    </div>
+    <div class="hint" id="dica"></div>
+  </section>
+
+  <!-- CONTAS -->
+  <section id="t-contas">
+    <div class="panel">
+      <div class="row">
+        <div><label>Nome da conta</label><input id="cNome" placeholder="Ex.: Energia"></div>
+        <div><label>Valor (R$)</label><input id="cValor" type="number" step="0.01" min="0"></div>
+        <div><label>Vencimento</label><input id="cVenc" type="date"></div>
+      </div>
+      <button class="primary" id="cAdd">Adicionar conta</button>
+    </div>
+    <div id="listaContas"></div>
+  </section>
+
+  <!-- LANÇAMENTOS -->
+  <section id="t-lanc">
+    <div class="panel">
+      <div class="row2">
+        <div><label>Tipo</label><select id="lTipo"><option value="gasto">Gasto</option><option value="entrada">Entrada</option></select></div>
+        <div><label>Valor (R$)</label><input id="lValor" type="number" step="0.01" min="0"></div>
+      </div>
+      <div class="row2">
+        <div><label>Categoria</label><select id="lCat"></select></div>
+        <div><label>Data</label><input id="lData" type="date"></div>
+      </div>
+      <div style="margin-bottom:8px"><label>Descrição</label><input id="lDesc" placeholder="Ex.: Supermercado"></div>
+      <button class="primary" id="lAdd">Registrar</button>
+    </div>
+    <div id="listaLanc"></div>
+  </section>
+
+  <!-- RELATÓRIOS -->
+  <section id="t-rel">
+    <div class="panel">
+      <div class="row2">
+        <div><label>Período</label>
+          <select id="rPeriodo">
+            <option value="hoje">Hoje</option>
+            <option value="semana">Últimos 7 dias</option>
+            <option value="mes" selected>Este mês</option>
+            <option value="tudo">Tudo</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end"><button class="primary" id="rGerar" style="width:100%">Gerar relatório</button></div>
+      </div>
+    </div>
+    <div class="panel rel" id="relatorio"></div>
+  </section>
+</main>
+
+<script>
+const CATS = ['Alimentação','Transporte','Moradia','Saúde','Contas','Lazer','Compras','Renda','Outros'];
+const REGRAS = [
+  [/mercado|supermercado|comida|restaurante|lanche|ifood|padaria|almoco|jantar|cafe/, 'Alimentação'],
+  [/uber|99|gasolina|combustivel|onibus|metro|estacionamento|pedagio|taxi/, 'Transporte'],
+  [/aluguel|condominio|iptu|moradia|reforma/, 'Moradia'],
+  [/farmacia|remedio|medico|consulta|exame|plano de saude|dentista/, 'Saúde'],
+  [/luz|energia|agua|internet|celular|gas|conta|telefone/, 'Contas'],
+  [/cinema|show|viagem|bar|festa|jogo|streaming/, 'Lazer'],
+  [/roupa|sapato|loja|shopping|amazon|mercadolivre|presente/, 'Compras'],
+  [/salario|freela|freelance|pagamento|renda|honorario|13o|comissao/, 'Renda']
+];
+
+let D = { lanc: [], contas: [], notas: [] };
+try { D = Object.assign(D, JSON.parse(localStorage.getItem('assist-v1') || '{}')); } catch (e) {}
+function salvar() { try { localStorage.setItem('assist-v1', JSON.stringify(D)); } catch (e) {} }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const fmt = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const hojeISO = () => iso(new Date());
+const dataBR = s => s.split('-').reverse().join('/');
+const parseISO = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+
+/* ---------- Interpretador de comandos (gratuito, sem IA paga) ---------- */
+function interpretar(texto) {
+  const t = norm(texto).trim();
+  if (!t) return null;
+
+  if (/^(ajuda|comandos|help|o que voce faz)/.test(t)) return { acao: 'ajuda' };
+  if (/saldo/.test(t)) return { acao: 'saldo' };
+  if (/relatorio/.test(t)) {
+    const p = /hoje/.test(t) ? 'hoje' : /semana|7 dias/.test(t) ? 'semana' : /tudo|geral|total/.test(t) ? 'tudo' : 'mes';
+    return { acao: 'relatorio', periodo: p };
+  }
+  if (/^(anota|anotar|nota|lembra|lembrete)/.test(t)) {
+    const corpo = texto.replace(/^[^:]*[:\-]?\s*/, '').trim() || texto.trim();
+    return { acao: 'nota', texto: corpo };
+  }
+
+  let num = t.replace(/r\$/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.');
+  const m = num.match(/(\d+(?:\.\d{1,2})?)/);
+  if (!m) return { acao: 'erro' };
+  const valor = parseFloat(m[1]);
+
+  let tipo = 'gasto';
+  if (/recebi|entrou|entrada|ganhei|salario|receita|pix recebido|renda/.test(t)) tipo = 'entrada';
+
+  let data = hojeISO();
+  if (/ontem/.test(t)) { const d = new Date(); d.setDate(d.getDate() - 1); data = iso(d); }
+
+  let cat = tipo === 'entrada' ? 'Renda' : 'Outros';
+  for (const [re, c] of REGRAS) if (re.test(t)) { cat = c; break; }
+
+  return { acao: 'lancar', tipo, valor, data, categoria: cat, descricao: texto.trim() };
+}
+
+/* ---------- Relatórios ---------- */
+function filtrarPeriodo(periodo) {
+  const agora = new Date();
+  const hoje = parseISO(hojeISO());
+  return D.lanc.filter(l => {
+    const d = parseISO(l.data);
+    if (periodo === 'hoje') return l.data === hojeISO();
+    if (periodo === 'semana') { const ini = new Date(hoje); ini.setDate(ini.getDate() - 6); return d >= ini && d <= hoje; }
+    if (periodo === 'mes') return d.getMonth() === agora.getMonth() && d.getFullYear() === agora.getFullYear();
+    return true;
+  });
+}
+const nomePeriodo = { hoje: 'hoje', semana: 'últimos 7 dias', mes: 'este mês', tudo: 'todo o período' };
+
+function gerarRelatorioHTML(periodo) {
+  const ls = filtrarPeriodo(periodo);
+  let ent = 0, gas = 0;
+  const porCat = {};
+  ls.forEach(l => {
+    if (l.tipo === 'entrada') ent += +l.valor;
+    else { gas += +l.valor; porCat[l.categoria] = (porCat[l.categoria] || 0) + +l.valor; }
+  });
+  const saldo = ent - gas;
+  const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
+  const abertas = D.contas.filter(c => !c.pago);
+  const totalAbertas = abertas.reduce((s, c) => s + +c.valor, 0);
+
+  let h = `<h3>Relatório: ${nomePeriodo[periodo]}</h3>`;
+  h += `<p>Entradas: <strong class="entrada">${fmt(ent)}</strong></p>`;
+  h += `<p>Gastos: <strong class="gasto">${fmt(gas)}</strong></p>`;
+  h += `<p>Saldo: <strong style="color:${saldo>=0?'var(--ok)':'var(--danger)'}">${fmt(saldo)}</strong></p>`;
+  h += `<p>Contas em aberto: <strong>${fmt(totalAbertas)}</strong> (${abertas.length})</p>`;
+  if (cats.length) {
+    h += `<h3>Gastos por categoria</h3>`;
+    const max = cats[0][1];
+    cats.forEach(([c, v]) => {
+      const pct = Math.round(v / gas * 100);
+      h += `<p>${esc(c)} · ${fmt(v)} (${pct}%)</p><div class="bar"><span style="width:${(v/max*100).toFixed(1)}%"></span></div>`;
+    });
+  } else {
+    h += `<p class="hint">Nenhum gasto registrado neste período.</p>`;
+  }
+  return h;
+}
+function gerarRelatorioTexto(periodo) {
+  const ls = filtrarPeriodo(periodo);
+  let ent = 0, gas = 0; const porCat = {};
+  ls.forEach(l => { if (l.tipo === 'entrada') ent += +l.valor; else { gas += +l.valor; porCat[l.categoria] = (porCat[l.categoria]||0) + +l.valor; } });
+  let t = `Relatório (${nomePeriodo[periodo]})\nEntradas: ${fmt(ent)}\nGastos: ${fmt(gas)}\nSaldo: ${fmt(ent-gas)}`;
+  const cats = Object.entries(porCat).sort((a,b)=>b[1]-a[1]);
+  if (cats.length) t += '\n\nPor categoria:\n' + cats.map(([c,v]) => `- ${c}: ${fmt(v)}`).join('\n');
+  return t;
+}
+
+/* ---------- Chat ---------- */
+const chat = document.getElementById('chat');
+function msg(quem, conteudo, html = false) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + quem;
+  if (html) d.innerHTML = conteudo; else d.textContent = conteudo;
+  chat.appendChild(d);
+  if (quem === 'bot') {
+    const m = document.getElementById('mascote');
+    const erro = /Não (encontrei|consegui)/.test(conteudo);
+    m.className = erro ? 'triste' : 'feliz';
+    document.getElementById('balao').textContent = erro ? 'Ops, não entendi bem…' : 'Pronto!';
+  }
+  chat.scrollTop = chat.scrollHeight;
+}
+const AJUDA = `Comandos que eu entendo:\n• gastei 45 no mercado\n• paguei 120 de uber ontem\n• recebi 2000 salário\n• saldo\n• relatório do mês | relatório da semana | relatório de hoje | relatório geral\n• anota: ligar para o contador\n\nVocê também pode usar o microfone 🎤.`;
+
+function responder(texto) {
+  const r = interpretar(texto);
+  if (!r) return;
+  if (r.acao === 'ajuda') return msg('bot', AJUDA);
+  if (r.acao === 'erro') return msg('bot', 'Não encontrei um valor na mensagem. Tente algo como "gastei 45 no mercado".');
+  if (r.acao === 'saldo') {
+    const ls = filtrarPeriodo('tudo');
+    const s = ls.reduce((a, l) => a + (l.tipo === 'entrada' ? +l.valor : -l.valor), 0);
+    return msg('bot', `Seu saldo total registrado é ${fmt(s)}.`);
+  }
+  if (r.acao === 'relatorio') {
+    return msg('bot', gerarRelatorioHTML(r.periodo), true);
+  }
+  if (r.acao === 'nota') {
+    D.notas.push({ id: uid(), texto: r.texto, data: hojeISO() }); salvar();
+    return msg('bot', `Anotado: "${r.texto}"`);
+  }
+  if (r.acao === 'lancar') {
+    D.lanc.push({ id: uid(), tipo: r.tipo, valor: r.valor, data: r.data, categoria: r.categoria, descricao: r.descricao });
+    salvar(); renderLanc();
+    const verbo = r.tipo === 'entrada' ? 'Entrada registrada' : 'Gasto registrado';
+    return msg('bot', `${verbo}: ${fmt(r.valor)} em ${r.categoria} (${dataBR(r.data)}).`);
+  }
+}
+
+document.getElementById('enviar').addEventListener('click', enviarTexto);
+document.getElementById('texto').addEventListener('keydown', e => { if (e.key === 'Enter') enviarTexto(); });
+function enviarTexto() {
+  const i = document.getElementById('texto');
+  const v = i.value.trim();
+  if (!v) return;
+  msg('user', v); i.value = '';
+  responder(v);
+}
+
+/* Voz: usa o reconhecimento do navegador (funciona melhor no Chrome) */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = document.getElementById('mic');
+if (SR) {
+  const rec = new SR();
+  rec.lang = 'pt-BR'; rec.interimResults = false; rec.maxAlternatives = 1;
+  rec.onresult = e => { const t = e.results[0][0].transcript; msg('user', t); responder(t); };
+  rec.onend = () => mic.classList.remove('gravando');
+  rec.onerror = () => { mic.classList.remove('gravando'); msg('bot', 'Não consegui ouvir. Tente de novo ou digite.'); };
+  mic.addEventListener('click', () => {
+    mic.classList.add('gravando');
+    document.getElementById('mascote').className = 'ouvindo';
+    document.getElementById('balao').textContent = 'Estou ouvindo…';
+    rec.start();
+  });
+} else {
+  mic.disabled = true;
+  document.getElementById('dica').textContent = 'Reconhecimento de voz indisponível neste navegador. Use o Chrome ou digite o comando.';
+}
+
+msg('bot', 'Olá! Eu anoto seus gastos e entradas e gero relatórios. Digite ou fale um comando. Diga "ajuda" para ver os exemplos.');
+
+/* ---------- Abas ---------- */
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === 't-' + b.dataset.t));
+  if (b.dataset.t === 'contas') renderContas();
+  if (b.dataset.t === 'lanc') renderLanc();
+  if (b.dataset.t === 'rel') gerarRel();
+}));
+
+/* ---------- Lançamentos ---------- */
+document.getElementById('lCat').innerHTML = CATS.map(c => `<option>${c}</option>`).join('');
+document.getElementById('lData').value = hojeISO();
+document.getElementById('cVenc').value = hojeISO();
+
+document.getElementById('lAdd').addEventListener('click', () => {
+  const valor = parseFloat(document.getElementById('lValor').value);
+  if (isNaN(valor) || valor <= 0) return alert('Informe um valor válido.');
+  D.lanc.push({
+    id: uid(),
+    tipo: document.getElementById('lTipo').value,
+    valor,
+    data: document.getElementById('lData').value || hojeISO(),
+    categoria: document.getElementById('lCat').value,
+    descricao: document.getElementById('lDesc').value.trim() || document.getElementById('lCat').value
+  });
+  salvar();
+  document.getElementById('lValor').value = '';
+  document.getElementById('lDesc').value = '';
+  renderLanc();
+});
+
+function renderLanc() {
+  const el = document.getElementById('listaLanc');
+  if (!D.lanc.length) { el.innerHTML = '<div class="empty">Nenhum lançamento ainda.</div>'; return; }
+  el.innerHTML = [...D.lanc].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 100).map(l => `
+    <div class="item">
+      <div><div>${esc(l.descricao)}</div><div class="sub">${esc(l.categoria)} · ${dataBR(l.data)}</div></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="val ${l.tipo}">${l.tipo === 'entrada' ? '+' : '−'} ${fmt(l.valor)}</span>
+        <button class="small" data-del="${l.id}">✕</button>
+      </div>
+    </div>`).join('');
+}
+document.getElementById('listaLanc').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  D.lanc = D.lanc.filter(l => l.id !== b.dataset.del); salvar(); renderLanc();
+});
+
+/* ---------- Contas ---------- */
+document.getElementById('cAdd').addEventListener('click', () => {
+  const nome = document.getElementById('cNome').value.trim();
+  const valor = parseFloat(document.getElementById('cValor').value);
+  const venc = document.getElementById('cVenc').value;
+  if (!nome || isNaN(valor) || !venc) return alert('Preencha nome, valor e vencimento.');
+  D.contas.push({ id: uid(), nome, valor, vencimento: venc, pago: false });
+  salvar();
+  document.getElementById('cNome').value = ''; document.getElementById('cValor').value = '';
+  renderContas();
+});
+
+function renderContas() {
+  const el = document.getElementById('listaContas');
+  if (!D.contas.length) { el.innerHTML = '<div class="empty">Nenhuma conta cadastrada.</div>'; return; }
+  const ord = [...D.contas].sort((a, b) => (a.pago - b.pago) || a.vencimento.localeCompare(b.vencimento));
+  el.innerHTML = ord.map(c => {
+    const atrasada = !c.pago && parseISO(c.vencimento) < parseISO(hojeISO());
+    return `
+    <div class="item ${c.pago ? 'paga' : ''}">
+      <div><div>${esc(c.nome)}</div>
+        <div class="sub" style="${atrasada ? 'color:var(--danger)' : ''}">vence ${dataBR(c.vencimento)}${atrasada ? ' · vencida' : ''}${c.pago ? ' · paga' : ''}</div></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="val">${fmt(c.valor)}</span>
+        <button class="small" data-pagar="${c.id}">${c.pago ? 'Reabrir' : 'Paguei'}</button>
+        <button class="small" data-excluir="${c.id}">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+document.getElementById('listaContas').addEventListener('click', e => {
+  const p = e.target.closest('[data-pagar]');
+  const x = e.target.closest('[data-excluir]');
+  if (p) {
+    const c = D.contas.find(c => c.id === p.dataset.pagar);
+    if (c && !c.pago) {
+      c.pago = true;
+      D.lanc.push({ id: uid(), tipo: 'gasto', valor: +c.valor, data: hojeISO(), categoria: 'Contas', descricao: c.nome });
+    } else if (c) c.pago = false;
+  }
+  if (x) D.contas = D.contas.filter(c => c.id !== x.dataset.excluir);
+  salvar(); renderContas();
+});
+
+/* ---------- Relatórios ---------- */
+function gerarRel() {
+  document.getElementById('relatorio').innerHTML = gerarRelatorioHTML(document.getElementById('rPeriodo').value);
+}
+document.getElementById('rGerar').addEventListener('click', gerarRel);
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
