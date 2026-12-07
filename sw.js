@@ -1,4 +1,4 @@
-const CACHE = 'assistente-v2';
+const CACHE = 'assistente-v3';
 const ARQUIVOS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {

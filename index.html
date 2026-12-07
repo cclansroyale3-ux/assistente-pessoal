@@ -55,16 +55,17 @@ section.on{display:block}
 .rel h3{margin:14px 0 6px;font-size:.95rem}
 .rel p{margin:4px 0}
 .empty{text-align:center;color:var(--muted);padding:20px}
-#mascote{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-#mascote svg{width:84px;height:84px;flex-shrink:0;animation:bob 3s ease-in-out infinite}
-#mascote .olho{transform-origin:center;animation:piscar 4s infinite}
-#mascote .b-triste,#mascote .b-ouvindo{display:none}
-#mascote.triste .b-feliz,#mascote.ouvindo .b-feliz{display:none}
-#mascote.triste .b-triste{display:inline}
-#mascote.ouvindo .b-ouvindo{display:inline}
-#mascote .balao{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:.85rem;color:var(--muted)}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-@keyframes piscar{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+#orbWrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:12px}
+#orb{width:200px;height:200px}
+.balao{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:.85rem;color:var(--muted);text-align:center}
+#voz{position:fixed;inset:0;z-index:50;background:radial-gradient(circle at 50% 40%,#1a1206 0%,#05060a 70%);color:#f5e6c8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
+#voz[hidden]{display:none}
+#voz .fechar{position:absolute;top:16px;right:16px;background:transparent;border:none;color:#f5e6c8;font-size:1.4rem}
+#vozSlot canvas{width:min(70vw,320px);height:min(70vw,320px)}
+#vozStatus{color:#e0b060;letter-spacing:.12em;text-transform:uppercase;font-size:.8rem}
+#vozTexto{max-width:520px;text-align:center;min-height:3em;font-size:1rem;opacity:.9}
+#voz .vozMic{width:68px;height:68px;border-radius:50%;background:#e0a040;border:none;font-size:1.6rem;color:#1a1206}
+#voz .vozMic.gravando{background:#ff8a3d}
 @media (max-width:560px){.row{grid-template-columns:1fr 1fr}.row>div:first-child{grid-column:1/-1}.cards{grid-template-columns:1fr}}
 </style>
 </head>
@@ -82,22 +83,17 @@ section.on{display:block}
 <main>
   <!-- ASSISTENTE -->
   <section id="t-chat" class="on">
-    <div id="mascote" class="feliz">
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        <path d="M60 14 Q62 2 74 6" stroke="var(--accent)" stroke-width="5" fill="none" stroke-linecap="round"/>
-        <circle cx="60" cy="62" r="46" style="fill:var(--accent)"/>
-        <ellipse cx="60" cy="98" rx="20" ry="5" fill="#000" opacity=".12"/>
-        <circle class="olho" cx="44" cy="58" r="7" fill="#fff"/>
-        <circle class="olho" cx="76" cy="58" r="7" fill="#fff"/>
-        <circle cx="46" cy="60" r="3.5" fill="#1d2330"/>
-        <circle cx="78" cy="60" r="3.5" fill="#1d2330"/>
-        <ellipse cx="34" cy="74" rx="6" ry="3.5" fill="#ffb3c6" opacity=".8"/>
-        <ellipse cx="86" cy="74" rx="6" ry="3.5" fill="#ffb3c6" opacity=".8"/>
-        <path class="b-feliz" d="M48 76 Q60 88 72 76" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>
-        <path class="b-triste" d="M48 84 Q60 74 72 84" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>
-        <ellipse class="b-ouvindo" cx="60" cy="80" rx="6" ry="7" fill="#fff"/>
-      </svg>
+    <div id="orbWrap">
+      <canvas id="orb" width="240" height="240"></canvas>
       <div class="balao" id="balao">Oi! Sou sua assistente financeira.</div>
+      <button class="primary" id="abrirVoz">🎙 Modo voz</button>
+    </div>
+    <div id="voz" hidden>
+      <button class="fechar" id="fecharVoz" aria-label="Fechar">✕</button>
+      <div id="vozSlot"></div>
+      <div id="vozStatus">Modo voz</div>
+      <div id="vozTexto"></div>
+      <button class="vozMic" id="vozMic" aria-label="Falar">🎤</button>
     </div>
     <div id="chat"></div>
     <div class="inputbar">
@@ -278,10 +274,10 @@ function msg(quem, conteudo, html = false) {
   if (html) d.innerHTML = conteudo; else d.textContent = conteudo;
   chat.appendChild(d);
   if (quem === 'bot') {
-    const m = document.getElementById('mascote');
     const erro = /Não (encontrei|consegui)/.test(conteudo);
-    m.className = erro ? 'triste' : 'feliz';
-    document.getElementById('balao').textContent = erro ? 'Ops, não entendi bem…' : 'Pronto!';
+    const texto = html ? conteudo.replace(/<[^>]+>/g, ' ') : conteudo;
+    document.getElementById('vozTexto').textContent = texto.replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (TTS) falar(texto); else setOrb(erro ? 'erro' : 'idle');
   }
   chat.scrollTop = chat.scrollHeight;
 }
@@ -322,25 +318,122 @@ function enviarTexto() {
   responder(v);
 }
 
-/* Voz: usa o reconhecimento do navegador (funciona melhor no Chrome) */
+/* ---------- Orbe ---------- */
+const cv = document.getElementById('orb');
+const cx = cv.getContext('2d');
+let orbState = 'idle', amp = 0;
+const pts = Array.from({ length: 260 }, () => ({
+  a: Math.random() * Math.PI * 2, b: Math.acos(2 * Math.random() - 1),
+  r: 0.7 + Math.random() * 0.3, s: Math.random() * 0.02 + 0.005, l: Math.random()
+}));
+const legendas = { idle: 'Toque no microfone para falar.', ouvindo: 'Estou ouvindo…', falando: 'Respondendo…', erro: 'Ops, não entendi bem…' };
+function setOrb(st) {
+  orbState = st;
+  const txt = legendas[st] || '';
+  document.getElementById('balao').textContent = txt;
+  document.getElementById('vozStatus').textContent = txt || 'Modo voz';
+}
+function desenhar(ts) {
+  const W = cv.width, H = cv.height, R = W * 0.36;
+  const alvo = orbState === 'falando' ? 1 : orbState === 'ouvindo' ? 0.6 : 0.2;
+  amp += (alvo - amp) * 0.05;
+  cx.clearRect(0, 0, W, H);
+  const halo = cx.createRadialGradient(W / 2, H / 2, R * 0.1, W / 2, H / 2, R * 1.6);
+  halo.addColorStop(0, 'rgba(255,170,40,0.35)');
+  halo.addColorStop(1, 'rgba(255,170,40,0)');
+  cx.fillStyle = halo; cx.fillRect(0, 0, W, H);
+  pts.forEach(p => {
+    p.a += p.s * (1 + amp * 2);
+    const wob = 1 + Math.sin(ts * 0.002 + p.l * 10) * 0.04 * (1 + amp * 3);
+    const rr = R * p.r * wob;
+    const x = W / 2 + rr * Math.sin(p.b) * Math.cos(p.a);
+    const y = H / 2 + rr * Math.cos(p.b) * 0.92;
+    const z = Math.sin(p.b) * Math.sin(p.a);
+    const k = (z + 1) / 2;
+    cx.fillStyle = `rgba(255,${180 + Math.floor(60 * p.l)},${60 + Math.floor(80 * p.l)},${0.3 + 0.7 * k})`;
+    cx.beginPath(); cx.arc(x, y, 1 + 1.6 * k, 0, Math.PI * 2); cx.fill();
+  });
+  cx.strokeStyle = 'rgba(255,190,70,0.6)'; cx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) {
+    cx.beginPath();
+    cx.ellipse(W / 2, H / 2, R * (1.1 + i * 0.12), R * (0.5 + i * 0.1), ts * 0.0003 * (i % 2 ? -1 : 1) + i, 0, Math.PI * 2);
+    cx.stroke();
+  }
+  const r0 = R * 0.45 * (1 + amp * 0.2);
+  const core = cx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, r0);
+  core.addColorStop(0, 'rgba(255,240,180,0.95)');
+  core.addColorStop(1, 'rgba(255,150,30,0)');
+  cx.fillStyle = core; cx.beginPath(); cx.arc(W / 2, H / 2, r0, 0, Math.PI * 2); cx.fill();
+  requestAnimationFrame(desenhar);
+}
+requestAnimationFrame(desenhar);
+
+/* ---------- Voz de saída (síntese do navegador, pt-BR) ---------- */
+const TTS = 'speechSynthesis' in window;
+let vozPt = null;
+function escolherVoz() {
+  if (!TTS) return;
+  const vs = speechSynthesis.getVoices();
+  vozPt = vs.find(v => /pt-BR/i.test(v.lang)) || vs.find(v => /^pt/i.test(v.lang)) || null;
+}
+if (TTS) { escolherVoz(); speechSynthesis.onvoiceschanged = escolherVoz; }
+function pararFala() { if (TTS) speechSynthesis.cancel(); }
+function falar(texto) {
+  const t = texto.replace(/[•·]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  if (!t) return;
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = 'pt-BR';
+  if (vozPt) u.voice = vozPt;
+  u.rate = 1.0;
+  u.pitch = 0.85; // tom mais grave, mais próximo de um assistente masculino
+  u.onstart = () => setOrb('falando');
+  u.onend = () => setOrb('idle');
+  u.onerror = () => setOrb('idle');
+  speechSynthesis.speak(u);
+}
+
+/* ---------- Voz de entrada (reconhecimento do navegador, pt-BR) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = document.getElementById('mic');
+const vozMic = document.getElementById('vozMic');
+let rec = null;
 if (SR) {
-  const rec = new SR();
+  rec = new SR();
   rec.lang = 'pt-BR'; rec.interimResults = false; rec.maxAlternatives = 1;
   rec.onresult = e => { const t = e.results[0][0].transcript; msg('user', t); responder(t); };
-  rec.onend = () => mic.classList.remove('gravando');
-  rec.onerror = () => { mic.classList.remove('gravando'); msg('bot', 'Não consegui ouvir. Tente de novo ou digite.'); };
-  mic.addEventListener('click', () => {
-    mic.classList.add('gravando');
-    document.getElementById('mascote').className = 'ouvindo';
-    document.getElementById('balao').textContent = 'Estou ouvindo…';
-    rec.start();
-  });
+  rec.onend = () => { mic.classList.remove('gravando'); vozMic.classList.remove('gravando'); if (orbState === 'ouvindo') setOrb('idle'); };
+  rec.onerror = () => { mic.classList.remove('gravando'); vozMic.classList.remove('gravando'); setOrb('erro'); msg('bot', 'Não consegui ouvir. Tente de novo ou digite.'); };
 } else {
-  mic.disabled = true;
+  mic.disabled = true; vozMic.disabled = true;
   document.getElementById('dica').textContent = 'Reconhecimento de voz indisponível neste navegador. Use o Chrome ou digite o comando.';
 }
+function ouvir() {
+  if (!rec) return;
+  pararFala();
+  mic.classList.add('gravando'); vozMic.classList.add('gravando');
+  setOrb('ouvindo');
+  try { rec.start(); } catch (e) {}
+}
+mic.addEventListener('click', ouvir);
+vozMic.addEventListener('click', ouvir);
+
+/* ---------- Abrir e fechar modo voz ---------- */
+const voz = document.getElementById('voz');
+const vozSlot = document.getElementById('vozSlot');
+const orbWrap = document.getElementById('orbWrap');
+document.getElementById('abrirVoz').addEventListener('click', () => {
+  vozSlot.appendChild(cv);
+  voz.hidden = false;
+  document.getElementById('vozTexto').textContent = '';
+  setOrb('idle');
+});
+document.getElementById('fecharVoz').addEventListener('click', () => {
+  pararFala();
+  try { rec && rec.abort(); } catch (e) {}
+  orbWrap.prepend(cv);
+  voz.hidden = true;
+  setOrb('idle');
+});
 
 msg('bot', 'Olá! Eu anoto seus gastos e entradas e gero relatórios. Digite ou fale um comando. Diga "ajuda" para ver os exemplos.');
 
